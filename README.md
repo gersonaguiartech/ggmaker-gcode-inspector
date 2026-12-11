@@ -17,3 +17,7 @@ Ferramenta em **Python (Flask + Regex)** desenvolvida por **Gerson Aguiar (GG)**
    python app.py
    ```
 3. Abra `http://localhost:5001` no navegador.
+
+## Estimativa de Custo Operacional
+- O endpoint `POST /api/analyze` calcula automaticamente o custo de filamento, energia elétrica da **Bambu Lab A1** e perdas de purga do **AMS Lite**.
+
