@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GGMaker G-Code Inspector • Bambu Lab A1 Combo</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <div>
+        <span class="badge">GGMaker 3D • Orca Slicer</span>
+        <h1>G-Code Inspector & Manutenção A1 Combo</h1>
+        <p>Extração de métricas AMS Lite e controle preventivo de horas de operação</p>
+      </div>
+      <div class="hours-box">
+        <span>Horímetro Acumulado</span>
+        <strong id="total-hours">0.0 h</strong>
+      </div>
+    </header>
+
+    <main class="bento">
+      <section class="card">
+        <h2>Analisar Ficheiro .gcode</h2>
+        <div class="drop-zone" onclick="document.getElementById('gcode-input').click()">
+          <input type="file" id="gcode-input" accept=".gcode,.gco,.txt" hidden onchange="uploadGcode(this.files[0])" />
+          <p><strong>Clique para selecionar um .gcode</strong> exportado do Orca Slicer</p>
+          <small>Lê tempo estimado, gramas por slot AMS, temperaturas e trocas de filamento</small>
+        </div>
+
+        <div class="actions-row">
+          <label class="check-label">
+            <input type="checkbox" id="chk-register" checked />
+            Somar horas no horímetro da A1
+          </label>
+          <button class="btn-secondary" onclick="runSample()">Testar G-Code Exemplo (AMS)</button>
+        </div>
+
+        <div class="result-grid" id="result-box" style="display:none;">
+          <div class="res-item"><span>Arquivo</span><strong id="r-file">—</strong></div>
+          <div class="res-item"><span>Tempo Estimado</span><strong id="r-time">—</strong></div>
+          <div class="res-item"><span>Filamento Total</span><strong id="r-grams">—</strong></div>
+          <div class="res-item"><span>Slots AMS Lite</span><strong id="r-slots">—</strong></div>
+          <div class="res-item"><span>Temp. Bico / Mesa</span><strong id="r-temps">—</strong></div>
+          <div class="res-item"><span>Trocas AMS / Camadas</span><strong id="r-ams">—</strong></div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Plano Preventivo — Bambu Lab A1</h2>
+        <div class="tasks-list" id="tasks-list"></div>
+      </section>
+
+      <section class="card full-span">
+        <h2>Histórico Recente de Fatiamentos</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Data</th>
+                <th>Ficheiro G-Code</th>
+                <th>Materiais</th>
+                <th>Filamento</th>
+                <th>Duração</th>
+              </tr>
+            </thead>
+            <tbody id="history-body"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    async function loadStatus() {
+      const res = await fetch('/api/status');
+      const data = await res.json();
+      renderDashboard(data);
+    }
+
+    function renderDashboard(status) {
+      document.getElementById('total-hours').textContent = `${status.horas_totais.toFixed(1)} h`;
+
+      const list = document.getElementById('tasks-list');
+      list.innerHTML = '';
+      status.tarefas.forEach(t => {
+        const cls = t.status === 'URGENTE' ? 'danger' : (t.status === 'ATENCAO' ? 'warn' : 'ok');
+        list.innerHTML += `
+          <div class="task-item">
+            <div class="task-top">
+              <strong>${t.nome}</strong>
+              <span class="pill ${cls}">${t.decorrido_h}h / ${t.intervalo_h}h</span>
+            </div>
+            <div class="bar-bg"><div class="bar-fill ${cls}" style="width:${t.percentual}%"></div></div>
+            <button class="btn-reset" onclick="resetTask('${t.key}')">Marcar como lubrificado / concluído</button>
+          </div>
+        `;
+      });
+
+      const tbody = document.getElementById('history-body');
+      if (!status.historico.length) {
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#64748b;">Nenhuma impressão registada ainda.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = status.historico.map(h => `
+        <tr>
+          <td>${h.data}</td>
+          <td><code>${h.arquivo}</code></td>
+          <td>${h.materiais}</td>
+          <td>${h.gramas} g</td>
+          <td>${h.horas} h</td>
+        </tr>
+      `).join('');
+    }
+
+    function showParsed(p) {
+      document.getElementById('result-box').style.display = 'grid';
+      document.getElementById('r-file').textContent = p.arquivo;
+      document.getElementById('r-time').textContent = `${p.tempo_formatado} (${p.horas_estimadas}h)`;
+      document.getElementById('r-grams').textContent = `${p.peso_total_g} g (${p.comprimento_m} m)`;
+      document.getElementById('r-slots').textContent = p.slots_ams_g.map((g, i) => `Slot ${i+1}: ${g}g`).join(' | ');
+      document.getElementById('r-temps').textContent = `${p.temp_bico_max}°C / ${p.temp_mesa_max}°C`;
+      document.getElementById('r-ams').textContent = `${p.trocas_ams} trocas • ${p.total_camadas} camadas`;
+    }
+
+    async function uploadGcode(file) {
+      if (!file) return;
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('registrar', document.getElementById('chk-register').checked);
+      const res = await fetch('/api/analyze', { method: 'POST', body: fd });
+      const data = await res.json();
+      showParsed(data.parsed);
+      renderDashboard(data.status);
+    }
+
+    async function runSample() {
+      const fd = new FormData();
+      fd.append('registrar', document.getElementById('chk-register').checked);
+      const res = await fetch('/api/analyze', { method: 'POST', body: fd });
+      const data = await res.json();
+      showParsed(data.parsed);
+      renderDashboard(data.status);
+    }
+
+    async function resetTask(key) {
+      const res = await fetch('/api/maintenance/reset', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key })
+      });
+      const status = await res.json();
+      renderDashboard(status);
+    }
+
+    loadStatus();
+  </script>
+</body>
+</html>
