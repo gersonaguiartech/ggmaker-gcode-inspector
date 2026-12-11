@@ -160,3 +160,15 @@ class GCodeInspector:
             "tarefas": tarefas,
             "historico": state["historico"]
         }
+
+def estimate_print_cost(self, parsed_data, preco_kg_brl=120.0, kwh_brl=0.95):
+    custo_filamento = (parsed_data["peso_total_g"] / 1000.0) * preco_kg_brl
+    custo_energia = parsed_data["horas_estimadas"] * 0.12 * kwh_brl
+    custo_purga_ams = parsed_data["trocas_ams"] * 0.08
+    total = round(custo_filamento + custo_energia + custo_purga_ams, 2)
+    return {
+        "custo_filamento_brl": round(custo_filamento, 2),
+        "custo_energia_brl": round(custo_energia, 2),
+        "custo_purga_ams_brl": round(custo_purga_ams, 2),
+        "custo_estimado_total_brl": total
+    }
