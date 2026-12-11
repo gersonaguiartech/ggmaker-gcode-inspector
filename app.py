@@ -1,4 +1,4 @@
-from flask import Flask, render_template, request, jsonify
+﻿from flask import Flask, render_template, request, jsonify
 from gcode_parser import GCodeInspector
 
 app = Flask(__name__)
@@ -45,7 +45,8 @@ def api_analyze():
         parsed = inspector.parse_gcode_text(SAMPLE_GCODE, "suporte_sensor_4wd_ams.gcode")
 
     status = inspector.register_print(parsed) if registrar else inspector.get_dashboard_status()
-    return jsonify({"parsed": parsed, "status": status})
+    cost = inspector.estimate_print_cost(parsed)
+    return jsonify({"parsed": parsed, "cost": cost, "status": status})
 
 
 @app.route("/api/maintenance/reset", methods=["POST"])
@@ -62,3 +63,4 @@ if __name__ == "__main__":
     print(" Acesse em: http://localhost:5001")
     print("==========================================================")
     app.run(host="0.0.0.0", port=5001, debug=False)
+
